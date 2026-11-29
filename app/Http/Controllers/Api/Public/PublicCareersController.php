@@ -89,8 +89,9 @@ class PublicCareersController extends Controller
             $query->where('employment_type', $employmentType);
         }
         if ($location = trim((string) $request->query('location', ''))) {
-            // PRD Section 46 — Location is free text ("Bengaluru, India", "London, UK").
-            $query->where('location', 'ilike', '%'.$this->escapeLike($location).'%');
+            // The page's Location dropdown sends one of the locations of the company's live jobs, so it is an exact match
+            // (ignoring capitals and spaces around it).
+            $query->whereRaw('lower(trim(location)) = ?', [mb_strtolower($location)]);
         }
         if ($search = trim((string) $request->query('search', ''))) {
             $like = '%'.$this->escapeLike($search).'%';
@@ -115,8 +116,22 @@ class PublicCareersController extends Controller
             ->pluck('name')
             ->values();
 
+        // The Location dropdown: every location that has a live job, each listed once (capitals and extra spaces ignored),
+        // A to Z. It does not depend on the filters above, so the list stays the same while a visitor narrows the jobs.
+        $locations = Job::on($connection)
+            ->where('company_id', $company['company_id'])
+            ->where('status', 'published')
+            ->whereNotNull('location')
+            ->whereRaw("trim(location) <> ''")
+            ->selectRaw('min(trim(location)) as location')
+            ->groupByRaw('lower(trim(location))')
+            ->orderByRaw('lower(trim(location))')
+            ->pluck('location')
+            ->values();
+
         return [
             'jobs' => $jobs,
+            'locations' => $locations,
             'company' => [
                 'name' => $companyRow->name ?? null,
                 'website' => $this->safeWebsite($companyRow->website ?? null),
