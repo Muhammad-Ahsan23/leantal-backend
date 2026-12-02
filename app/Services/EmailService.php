@@ -132,7 +132,10 @@ class EmailService
 
         $this->assertNoUnfilledPlaceholders($subject, $body);
 
-        Mail::to($candidate->email)->send(new CandidateEmail($subject, $this->plainTextToHtml($body)));
+        // Sent from our no-reply address but under the company's name, with a small "Powered by" line at the end.
+        $html = $this->plainTextToHtml($body)
+            .'<br><br><div style="font-size:12px;color:#8a8f98;">Powered by LeanTal</div>';
+        Mail::to($candidate->email)->send(new CandidateEmail($subject, $html, $companyName));
 
         $email = Email::on($connection)->create([
             'company_id' => $candidate->company_id,

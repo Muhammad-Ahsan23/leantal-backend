@@ -19,11 +19,19 @@ class CandidateEmail extends Mailable
     public function __construct(
         public string $emailSubject,
         public string $htmlBody,
+        // The name the candidate sees as the sender (the company's). The address stays our own no-reply one.
+        public ?string $fromName = null,
     ) {}
 
     public function envelope()
     {
-        return new \Illuminate\Mail\Mailables\Envelope(subject: $this->emailSubject);
+        // No line breaks or angle brackets in a display name: it goes into a mail header.
+        $name = trim(preg_replace('/[\r\n<>"]+/', ' ', (string) $this->fromName));
+
+        return new \Illuminate\Mail\Mailables\Envelope(
+            from: $name !== '' ? new \Illuminate\Mail\Mailables\Address(config('mail.from.address'), $name) : null,
+            subject: $this->emailSubject,
+        );
     }
 
     public function content()
