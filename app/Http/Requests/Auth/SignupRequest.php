@@ -10,6 +10,9 @@ use Illuminate\Validation\Validator;
 
 class SignupRequest extends FormRequest
 {
+    /** Countries nobody can sign up from (the signup dropdown leaves them out too; this stops a direct API call). */
+    public const BLOCKED_COUNTRIES = ['IN', 'PK'];
+
     public function authorize(): bool
     {
         return true; // public endpoint — anyone can sign up
@@ -54,7 +57,7 @@ class SignupRequest extends FormRequest
             'location' => ['required', 'string', 'max:255'],
             // Must be a real ISO country: it decides the data region (PRD Section 73), so a made-up code
             // must not silently fall through to the US database.
-            'country_code' => ['required', 'string', 'size:2', Rule::in(Countries::codes())],
+            'country_code' => ['required', 'string', 'size:2', Rule::in(Countries::codes()), Rule::notIn(self::BLOCKED_COUNTRIES)],
             // The plan the visitor picked. The free trial runs on it. Optional so a page that was opened before
             // this field existed still signs up (it gets the first sold plan); an unknown value is refused.
             'plan' => ['nullable', 'string', Rule::in(Company::signupPlanKeys())],
@@ -103,6 +106,7 @@ class SignupRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'country_code.not_in' => 'Please select a valid country.',
             'terms_accepted.accepted' => 'You must agree to the Terms and Conditions to create an account.',
         ];
     }
