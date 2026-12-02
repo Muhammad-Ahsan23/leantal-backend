@@ -55,6 +55,16 @@ class EmailService
         ], fn ($v) => $v !== null);
     }
 
+    /**
+     * The message is typed (or templated) as plain text, but emails go out as HTML, where a line break in the text is
+     * just a space: "Hi Ali,\n\nThanks..." would arrive as one run-on line. Escape the text (so a name or value can
+     * never inject markup) and turn every line break into <br>, which keeps lines and blank lines as they were written.
+     */
+    protected function plainTextToHtml(string $text): string
+    {
+        return nl2br(e(str_replace(["\r\n", "\r"], "\n", $text)), false);
+    }
+
     protected function renderTemplate(string $text, array $variables): string
     {
         foreach ($variables as $key => $value) {
@@ -122,7 +132,7 @@ class EmailService
 
         $this->assertNoUnfilledPlaceholders($subject, $body);
 
-        Mail::to($candidate->email)->send(new CandidateEmail($subject, $body));
+        Mail::to($candidate->email)->send(new CandidateEmail($subject, $this->plainTextToHtml($body)));
 
         $email = Email::on($connection)->create([
             'company_id' => $candidate->company_id,
@@ -200,9 +210,9 @@ class EmailService
 
         $provider = $googleToken ? 'gmail' : 'outlook';
         if ($googleToken) {
-            $this->gmail->sendEmail($googleToken, $candidate->email, $subject, $body, $attachments);
+            $this->gmail->sendEmail($googleToken, $candidate->email, $subject, $this->plainTextToHtml($body), $attachments);
         } else {
-            $this->microsoftMail->sendEmail($microsoftToken, $candidate->email, $subject, $body, $attachments);
+            $this->microsoftMail->sendEmail($microsoftToken, $candidate->email, $subject, $this->plainTextToHtml($body), $attachments);
         }
 
         $email = Email::on($connection)->create([
