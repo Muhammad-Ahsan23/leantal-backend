@@ -67,7 +67,7 @@ class CandidateExportService
 
     protected function writeRow($handle, Candidate $candidate, ?string $jobTitle, ?string $stageName, $appliedAt): void
     {
-        fputcsv($handle, [
+        fputcsv($handle, array_map([$this, 'safeCell'], [
             $candidate->name,
             $candidate->email,
             $candidate->phone,
@@ -80,6 +80,29 @@ class CandidateExportService
             $stageName,
             $appliedAt?->toDateString(),
             $candidate->created_at->toDateString(),
-        ]);
+        ]));
+    }
+
+    /**
+     * Spreadsheet formula injection: applicants type these values on the public form, and Excel / Sheets run any
+     * cell that starts with = + - @ (or a tab / carriage return) as a formula. A leading apostrophe makes it plain text.
+     */
+    protected function safeCell(mixed $value): mixed
+    {
+        if (!is_string($value) || $value === '') {
+            return $value;
+        }
+
+        if (!in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return $value;
+        }
+
+        // A real phone number ("+92 300 1234567", "+1 (555) 123-4567") has no letters or operators that could call a
+        // function, so it is left as it is; otherwise every international number in the export would get an apostrophe.
+        if (preg_match('/^\+[0-9][0-9 ().\-]*$/', $value)) {
+            return $value;
+        }
+
+        return "'".$value;
     }
 }

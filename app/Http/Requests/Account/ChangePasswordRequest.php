@@ -18,7 +18,7 @@ class ChangePasswordRequest extends FormRequest
             // Same strength bar as signup — Argon2id hashing happens
             // automatically via the User model's password cast/mutator
             // (already wired for signup/accept-invite; unchanged here).
-            'new_password' => ['required', 'string', 'min:8', 'confirmed'],
+            'new_password' => ['required', 'string', 'min:10', 'confirmed'],
         ];
     }
 }

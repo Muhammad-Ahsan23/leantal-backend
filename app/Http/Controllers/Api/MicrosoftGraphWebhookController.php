@@ -37,7 +37,10 @@ class MicrosoftGraphWebhookController extends Controller
         $notifications = $request->input('value', []);
 
         foreach ($notifications as $notification) {
-            if (($notification['clientState'] ?? null) !== config('services.microsoft.webhook_secret')) {
+            // Fail closed: an unset secret must never mean "open"; compare in constant time.
+            $secret = (string) config('services.microsoft.webhook_secret');
+            $clientState = $notification['clientState'] ?? null;
+            if ($secret === '' || !is_string($clientState) || !hash_equals($secret, $clientState)) {
                 Log::warning('Microsoft webhook: invalid clientState on notification');
                 continue;
             }

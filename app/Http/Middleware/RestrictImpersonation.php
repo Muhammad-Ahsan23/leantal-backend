@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
  */
 class RestrictImpersonation
 {
-    protected const ALWAYS_BLOCKED = ['api/company/delete', 'api/logout-all', 'api/billing/checkout', 'api/billing/portal', 'api/me/change-password'];
+    protected const ALWAYS_BLOCKED = ['api/company/delete', 'api/company/transfer-ownership', 'api/logout-all', 'api/billing/checkout', 'api/billing/portal', 'api/me/change-password'];
     protected const READ_ONLY_BLOCKED_READS = ['api/candidates/export'];
     protected const ALWAYS_ALLOWED = ['api/exit-impersonation', 'api/logout'];
 

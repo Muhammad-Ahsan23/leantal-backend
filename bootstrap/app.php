@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\EnsureCompanyIsNotSuspended::class,
             \App\Http\Middleware\EnsureCompanyIsNotReadOnly::class,
             \App\Http\Middleware\RestrictImpersonation::class,
+            \App\Http\Middleware\SecurityHeaders::class,
         ]);
 
         // 'super-admin' — PRD Section 145, used on the Super Admin

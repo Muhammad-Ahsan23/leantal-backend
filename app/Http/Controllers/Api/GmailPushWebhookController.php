@@ -33,7 +33,10 @@ class GmailPushWebhookController extends Controller
      */
     public function handle(Request $request)
     {
-        if ($request->query('token') !== config('services.google_calendar.pubsub_webhook_secret')) {
+        // Fail closed: if the secret is not configured, NOBODY is authorised (an unset secret must never mean "open").
+        $secret = (string) config('services.google_calendar.pubsub_webhook_secret');
+        $token = (string) $request->query('token', '');
+        if ($secret === '' || !hash_equals($secret, $token)) {
             Log::warning('Gmail push webhook: invalid or missing token');
             return response()->json(['message' => 'Unauthorized.'], 401);
         }

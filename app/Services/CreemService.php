@@ -214,7 +214,13 @@ class CreemService
             return false;
         }
 
-        $expected = hash_hmac('sha256', $rawPayload, config('services.creem.webhook_secret', ''));
+        // Fail closed: with an empty secret anyone could compute a valid HMAC, so refuse every webhook until it is set.
+        $secret = (string) config('services.creem.webhook_secret', '');
+        if ($secret === '') {
+            return false;
+        }
+
+        $expected = hash_hmac('sha256', $rawPayload, $secret);
 
         return hash_equals($expected, $signatureHeader);
     }
