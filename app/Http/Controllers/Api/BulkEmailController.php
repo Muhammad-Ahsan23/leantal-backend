@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Emails\BulkSendEmailRequest;
+use App\Http\Requests\Emails\ComposeEmailRequest;
 use App\Jobs\SendBulkEmailJob;
 use App\Models\Application;
 use App\Models\EmailTemplate;
 use App\Models\OAuthToken;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class BulkEmailController extends Controller
@@ -46,6 +49,17 @@ class BulkEmailController extends Controller
         }
 
         // 2) Sending from the user's own inbox needs one connected.
+        // Attachments: same rules as a single email. The system (no-reply) address has no way to carry files.
+        $files = $request->file('attachments') ?? [];
+        if ($files) {
+            if ($data['mode'] !== 'send_personal') {
+                return response()->json(['message' => 'Files can only be attached to an email sent from your own mailbox.'], 422);
+            }
+            if (array_sum(array_map(fn ($f) => $f->getSize(), $files)) > ComposeEmailRequest::MAX_KB * 1024) {
+                return response()->json(['message' => 'The files together must be 3 MB or smaller.', 'errors' => ['attachments' => ['The files together must be 3 MB or smaller.']]], 422);
+            }
+        }
+
         if ($data['mode'] === 'send_personal') {
             $connected = OAuthToken::on($connection)->where('user_id', $user->id)->whereIn('provider', ['google', 'microsoft'])->whereNull('disconnected_at')->exists();
             if (!$connected) {
@@ -78,10 +92,26 @@ class BulkEmailController extends Controller
         // 4) One queued job per candidate, spaced out.
         $batchId = (string) Str::uuid();
         $step = self::SPACING[$data['mode']];
+
+        // The jobs run later, in a worker, where the uploaded temp files no longer exist: keep ONE private copy for the
+        // whole batch (never inside the queue payload). The last job to finish deletes it; a leftover is pruned after a day.
+        $stored = [];
+        if ($files && $toQueue) {
+            $this->pruneOldAttachments();
+            foreach ($files as $file) {
+                $stored[] = [
+                    'path' => $file->storeAs('bulk-email/'.$batchId, (string) Str::uuid(), ['disk' => 'local']),
+                    'name' => preg_replace('#[\x00-\x1F"\\\\/]+#', '_', $file->getClientOriginalName()) ?: 'attachment',
+                    'mime' => $file->getMimeType() ?: 'application/octet-stream',
+                ];
+            }
+            Cache::put('bulk-email-left:'.$batchId, count($toQueue), now()->addDay());
+        }
         foreach ($toQueue as $i => $applicationId) {
             SendBulkEmailJob::dispatch(
                 $connection, $batchId, $applicationId, $user->id, $data['mode'],
-                $data['template_id'] ?? null, $data['template_id'] ?? null ? null : $subject, $data['template_id'] ?? null ? null : $body
+                $data['template_id'] ?? null, $data['template_id'] ?? null ? null : $subject, $data['template_id'] ?? null ? null : $body,
+                $stored
             )->delay(now()->addSeconds($i * $step));
         }
 
@@ -92,5 +122,20 @@ class BulkEmailController extends Controller
             // Roughly how long the last email will wait, so the app can say "about 2 minutes".
             'estimated_seconds' => max(0, (count($toQueue) - 1) * $step),
         ], 202);
+    }
+
+    /** Batches whose files were never cleaned up (a worker that died mid-batch): anything older than a day is removed. */
+    protected function pruneOldAttachments(): void
+    {
+        try {
+            $disk = Storage::disk('local');
+            foreach ($disk->directories('bulk-email') as $dir) {
+                if ($disk->lastModified($dir) < now()->subDay()->getTimestamp()) {
+                    $disk->deleteDirectory($dir);
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e); // housekeeping must never stop a send
+        }
     }
 }

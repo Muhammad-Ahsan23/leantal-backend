@@ -14,6 +14,16 @@ class BulkSendEmailRequest extends FormRequest
         return true; // checked per application in the controller, like the other bulk actions
     }
 
+    public function messages(): array
+    {
+        return [
+            'attachments.max' => 'You can attach at most '.ComposeEmailRequest::MAX_FILES.' files.',
+            'attachments.*.max' => 'Each file must be 3 MB or smaller.',
+            'attachments.*.mimes' => 'This file type cannot be attached. Use PDF, Word, Excel, PowerPoint, text, CSV or an image.',
+            'attachments.*.uploaded' => 'A file could not be uploaded. Please try again.',
+        ];
+    }
+
     public function rules(): array
     {
         return [
@@ -25,6 +35,9 @@ class BulkSendEmailRequest extends FormRequest
             'template_id' => ['nullable', 'uuid'],
             'subject' => ['nullable', 'string', 'max:255', 'required_without:template_id'],
             'body' => ['nullable', 'string', 'max:10000', 'required_without:template_id'],
+            // Same limits as a single email (SendEmailRequest). Files go out only from the user's own mailbox.
+            'attachments' => ['nullable', 'array', 'max:'.ComposeEmailRequest::MAX_FILES],
+            'attachments.*' => ['file', 'max:'.ComposeEmailRequest::MAX_KB, 'mimes:'.ComposeEmailRequest::ALLOWED_TYPES],
         ];
     }
 }

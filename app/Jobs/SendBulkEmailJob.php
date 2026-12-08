@@ -12,7 +12,9 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
@@ -38,6 +40,9 @@ class SendBulkEmailJob implements ShouldQueue
 
     public int $timeout = 60;
 
+    /** Files to attach, as kept by the controller: [['path' => on the local disk, 'name' => ..., 'mime' => ...]]. Personal mode only. */
+    public array $attachments = [];
+
     private const MAX_RATE_LIMIT_RETRIES = 30;
     private const MAX_ERROR_TRIES = 3;
     private const ERROR_BACKOFF = [60, 300];
@@ -54,7 +59,10 @@ class SendBulkEmailJob implements ShouldQueue
         public ?string $templateId,
         public ?string $subject,
         public ?string $body,
-    ) {}
+        array $attachments = [],
+    ) {
+        $this->attachments = $attachments;
+    }
 
     // The window in which release()-driven retries are allowed (rate-limit waits can be long on a big batch).
     public function retryUntil(): \DateTimeInterface
@@ -66,6 +74,8 @@ class SendBulkEmailJob implements ShouldQueue
     {
         $doneKey = "bulk-email:{$this->batchId}:{$this->applicationId}";
         if (Cache::has($doneKey)) {
+            $this->finish();
+
             return;
         }
 
@@ -74,7 +84,17 @@ class SendBulkEmailJob implements ShouldQueue
         $candidate = $application?->candidate;
 
         if (!$application || !$actor || !$candidate || !$candidate->email || !$actor->can('update', $candidate)) {
+            $this->finish();
+
             return; // gone, or no longer allowed: nothing to send
+        }
+
+        $files = $this->loadAttachments();
+        if ($files === null) {
+            $this->record('An attached file is no longer available, so this email was not sent. Send it again.');
+            $this->finish();
+
+            return;
         }
 
         $company = Company::on($this->dbConnection)->find($actor->company_id);
@@ -82,7 +102,7 @@ class SendBulkEmailJob implements ShouldQueue
 
         try {
             if ($this->mode === 'send_personal') {
-                $emails->sendPersonalEmail($candidate, $actor, $this->templateId, $this->subject, $this->body, $job, null, $company->name ?? '', $this->dbConnection);
+                $emails->sendPersonalEmail($candidate, $actor, $this->templateId, $this->subject, $this->body, $job, null, $company->name ?? '', $this->dbConnection, $files);
             } else {
                 $emails->sendSystemEmail($candidate, $this->templateId, $this->subject, $this->body, $job, $actor, null, $company->name ?? '', $actor, $this->dbConnection);
             }
@@ -92,6 +112,40 @@ class SendBulkEmailJob implements ShouldQueue
         }
 
         Cache::put($doneKey, 1, now()->addDay());
+        $this->finish();
+    }
+
+    /** The kept files as upload objects (what EmailService reads), or null when one of them is gone. */
+    protected function loadAttachments(): ?array
+    {
+        $disk = Storage::disk('local');
+        $files = [];
+        foreach ($this->attachments as $a) {
+            if (!$disk->exists($a['path'])) {
+                return null;
+            }
+            $files[] = new UploadedFile($disk->path($a['path']), $a['name'], $a['mime'], null, true);
+        }
+
+        return $files;
+    }
+
+    /**
+     * This candidate's email is settled for good (sent, skipped, or given up on). Counted once per candidate; the last one
+     * deletes the batch's files. A retry that is only waiting (release) never gets here.
+     */
+    protected function finish(): void
+    {
+        if (!$this->attachments) {
+            return;
+        }
+        if (!Cache::add("bulk-email-fin:{$this->batchId}:{$this->applicationId}", 1, now()->addDay())) {
+            return;
+        }
+        $left = Cache::decrement("bulk-email-left:{$this->batchId}");
+        if ($left !== false && $left <= 0) {
+            Storage::disk('local')->deleteDirectory('bulk-email/'.$this->batchId);
+        }
     }
 
     protected function handleFailure(\Throwable $e): void
@@ -115,6 +169,7 @@ class SendBulkEmailJob implements ShouldQueue
         // A template problem will not fix itself: record it and stop.
         if ($e instanceof \RuntimeException && !($e instanceof TransportExceptionInterface) && preg_match(self::TEMPLATE_PATTERN, $message)) {
             $this->record($message);
+            $this->finish();
             return;
         }
 
@@ -137,6 +192,7 @@ class SendBulkEmailJob implements ShouldQueue
     // Called once, when the job is given up on.
     public function failed(\Throwable $e): void
     {
+        $this->finish();
         $message = $e->getMessage();
         if (preg_match(self::RATE_LIMIT_PATTERN, $message)) {
             $this->record('The provider rate limit did not clear in time, so this email was not sent. Retry the send later.');
