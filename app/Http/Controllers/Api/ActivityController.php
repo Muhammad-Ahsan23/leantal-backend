@@ -45,7 +45,9 @@ class ActivityController extends Controller
 
         $query = DB::connection($connection)->table('activity')
             ->leftJoin('users as actor', 'actor.id', '=', 'activity.actor_id')
-            ->where('activity.company_id', $user->company_id);
+            ->where('activity.company_id', $user->company_id)
+            // Retention: nothing older than activity.retention_days (90) is shown, even before the nightly prune has run.
+            ->where('activity.created_at', '>=', now()->subDays((int) config('activity.retention_days', 90)));
 
         if ($user->role === 'owner') {
             // full log

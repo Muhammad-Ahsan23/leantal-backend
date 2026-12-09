@@ -639,6 +639,8 @@ class CandidateController extends Controller
                       $q2->where('object_type', 'application')->whereIn('object_id', $applicationIds);
                   });
             })
+            // Retention: nothing older than activity.retention_days (90) is shown, even before the nightly prune has run.
+            ->where('created_at', '>=', now()->subDays((int) config('activity.retention_days', 90)))
             ->orderByDesc('created_at')
             ->get();
 

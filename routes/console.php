@@ -21,3 +21,6 @@ Schedule::command('gmail:renew-watches')->daily();
 // PRD Section 57 — Microsoft Graph subscriptions expire much sooner
 // (~3 days) — runs more frequently than the Gmail equivalent.
 Schedule::command('microsoft:renew-subscriptions')->everySixHours();
+
+// Activity Log retention: entries older than activity.retention_days (90) are deleted every night.
+Schedule::command('activity:prune')->dailyAt('03:30')->withoutOverlapping();
