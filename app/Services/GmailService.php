@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\EmailReplyToken;
 use App\Models\OAuthToken;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * PRD Section 55 — "Recruiting/Communication emails: Sent from the
@@ -53,7 +55,7 @@ class GmailService
     {
         $accessToken = $this->ensureFreshToken($token);
 
-        $raw = $this->buildRawMessage($to, $subject, $htmlBody, $attachments);
+        $raw = $this->buildRawMessage($to, $subject, $htmlBody, $attachments, $this->replyToFor($token));
 
         $response = Http::withToken($accessToken)
             ->post('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', [
@@ -66,6 +68,40 @@ class GmailService
     }
 
     /**
+     * Replies to this email are NOT read out of the user's Gmail (that needs the restricted gmail.readonly scope).
+     * Instead the email asks for replies to go to two places: the user's own Gmail (so the thread stays in
+     * their mailbox as always) AND a LeanTal inbound address carrying the user's token, which is how the reply
+     * reaches the LeanTal Inbox. Both are standard Reply-To addresses.
+     *
+     * Returns null — and the email goes out exactly as before — when INBOUND_EMAIL_DOMAIN is not set, or when the
+     * token cannot be prepared: a reply-routing problem must never stop an email from being sent.
+     */
+    protected function replyToFor(OAuthToken $token): ?string
+    {
+        $domain = strtolower(trim((string) config('inbound_email.domain')));
+        if ($domain === '') {
+            return null;
+        }
+
+        try {
+            $replyToken = EmailReplyToken::forUser($token->getConnectionName(), $token->user_id);
+        } catch (\Throwable $e) {
+            Log::warning('Reply-To token unavailable; email sent without it', ['user_id' => $token->user_id, 'message' => $e->getMessage()]);
+
+            return null;
+        }
+
+        $addresses = [];
+        $own = strtolower(trim((string) $token->provider_email));
+        if ($own !== '' && filter_var($own, FILTER_VALIDATE_EMAIL)) {
+            $addresses[] = $own;
+        }
+        $addresses[] = $replyToken->address($domain);
+
+        return implode(', ', $addresses);
+    }
+
+    /**
      * Builds a base64url-encoded RFC 2822 message, as the Gmail API
      * requires. Subject is MIME-encoded (=?utf-8?B?...?=) so non-ASCII
      * candidate names/job titles in the subject line don't break the
@@ -73,13 +109,17 @@ class GmailService
      * authenticated account as sender regardless, so specifying one
      * ourselves would be redundant at best.
      */
-    protected function buildRawMessage(string|array $to, string $subject, string $htmlBody, array $attachments = []): string
+    protected function buildRawMessage(string|array $to, string $subject, string $htmlBody, array $attachments = [], ?string $replyTo = null): string
     {
         $encodedSubject = '=?utf-8?B?'.base64_encode($subject).'?=';
         // Addresses were validated upstream; stripping line breaks and commas here makes header injection impossible anyway.
         $recipients = implode(', ', array_map(fn ($a) => str_replace(["\r", "\n", ','], '', $a), (array) $to));
 
         $message = "To: {$recipients}\r\n";
+        if ($replyTo) {
+            // Built from our own stored values, but line breaks are stripped anyway (header injection).
+            $message .= 'Reply-To: '.str_replace(["\r", "\n"], '', $replyTo)."\r\n";
+        }
         $message .= "Subject: {$encodedSubject}\r\n";
         $message .= "MIME-Version: 1.0\r\n";
 

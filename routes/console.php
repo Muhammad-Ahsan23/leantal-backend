@@ -24,3 +24,7 @@ Schedule::command('microsoft:renew-subscriptions')->everySixHours();
 
 // Activity Log retention: entries older than activity.retention_days (90) are deleted every night.
 Schedule::command('activity:prune')->dailyAt('03:30')->withoutOverlapping();
+
+// Replies to emails sent from a user's own Gmail (no gmail.readonly scope): Amazon SES leaves each reply in S3 and this
+// collects them into the right Inbox. Does nothing while INBOUND_EMAIL_DOMAIN is empty.
+Schedule::command('inbound:pull')->everyMinute()->withoutOverlapping(10);
