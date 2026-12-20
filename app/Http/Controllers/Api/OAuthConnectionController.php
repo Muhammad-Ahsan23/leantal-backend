@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\GmailWatchState;
 use App\Models\MicrosoftSubscriptionState;
 use App\Models\OAuthToken;
-use App\Services\GmailWatchService;
 use App\Services\GoogleCalendarOAuthService;
 use App\Services\MicrosoftOAuthService;
 use App\Services\MicrosoftSubscriptionService;
@@ -18,7 +17,6 @@ class OAuthConnectionController extends Controller
 {
     public function __construct(
         protected GoogleCalendarOAuthService $google,
-        protected GmailWatchService $gmailWatch,
         protected MicrosoftOAuthService $microsoft,
         protected MicrosoftSubscriptionService $microsoftSubscription,
         protected ZoomOAuthService $zoom,
@@ -64,8 +62,9 @@ class OAuthConnectionController extends Controller
      * Three things now happen, in order:
      * 1. Revoke the token AT the provider (Google/Microsoft) — not
      *    just forgetting our own copy, actually invalidating the grant.
-     * 2. Explicitly stop the sync job (Gmail watch / Microsoft Graph
-     *    subscription) rather than waiting for it to expire on its own.
+     * 2. Explicitly stop the Microsoft Graph subscription (Gmail has no
+     *    sync job any more — replies arrive through the Reply-To address)
+     *    rather than waiting for it to expire on its own.
      * 3. Null out the stored token values and remove the local sync-
      *    state row. The OAuthToken ROW itself is kept (with
      *    disconnected_at set) — this preserves connection HISTORY
@@ -126,17 +125,12 @@ class OAuthConnectionController extends Controller
     protected function disconnectGoogle(OAuthToken $token, string $connection): void
     {
         try {
-            $this->gmailWatch->stopWatch($token);
-        } catch (\RuntimeException $e) {
-            Log::warning('Gmail watch stop failed on disconnect', ['user_id' => $token->user_id, 'message' => $e->getMessage()]);
-        }
-
-        try {
             $this->google->revokeToken($token->refresh_token ?? $token->access_token);
         } catch (\RuntimeException $e) {
             Log::warning('Google token revocation failed on disconnect', ['user_id' => $token->user_id, 'message' => $e->getMessage()]);
         }
 
+        // Leftover row from the old Gmail watch (gmail.readonly) days — nothing creates these any more.
         GmailWatchState::on($connection)->where('user_id', $token->user_id)->delete();
     }
 

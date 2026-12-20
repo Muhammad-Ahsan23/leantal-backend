@@ -89,7 +89,6 @@ class CompanyPurgeService
 
     public function __construct(
         protected CreemService $creem,
-        protected GmailWatchService $gmailWatch,
         protected GoogleCalendarOAuthService $googleOAuth,
         protected MicrosoftSubscriptionService $microsoftSubscription,
     ) {}
@@ -180,7 +179,6 @@ class CompanyPurgeService
 
         foreach ($tokens as $token) {
             if ($token->provider === 'google') {
-                $this->safely($region, 'google watch stop', fn() => $this->gmailWatch->stopWatch($token));
                 $this->safely($region, 'google token revoke', function () use ($token) {
                     $raw = $token->refresh_token ?? $token->access_token;
                     if ($raw) {

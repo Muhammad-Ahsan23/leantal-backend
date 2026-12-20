@@ -43,7 +43,6 @@ use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\EmailController;
 use App\Http\Controllers\Api\InboxController;
 use App\Http\Controllers\Api\EmailTemplateController;
-use App\Http\Controllers\Api\GmailPushWebhookController;
 use App\Http\Controllers\Api\MicrosoftGraphWebhookController;
 use App\Http\Controllers\Api\InterviewController;
 use App\Http\Controllers\Api\JobController;
@@ -78,11 +77,6 @@ Route::post('/accept-invite', [UserController::class, 'acceptInvite'])->middlewa
 // Public — Creem calls this directly; authenticated via HMAC signature
 // instead of a Bearer token (see CreemWebhookController).
 Route::post('/webhooks/creem', [CreemWebhookController::class, 'handle']);
-
-// Public — Google Cloud Pub/Sub calls this to notify of Gmail changes;
-// authenticated via a shared-secret query token instead of a Bearer
-// token (see GmailPushWebhookController).
-Route::post('/webhooks/gmail', [GmailPushWebhookController::class, 'handle']);
 
 // Public — Microsoft Graph calls this directly (also handles the
 // validation-token handshake on subscription creation); clientState

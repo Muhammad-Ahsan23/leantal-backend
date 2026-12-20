@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\OAuthToken;
-use App\Services\GmailWatchService;
 use App\Services\GoogleCalendarOAuthService;
 use App\Services\MicrosoftOAuthService;
 use App\Services\MicrosoftSubscriptionService;
@@ -19,7 +18,6 @@ class OAuthConnectController extends Controller
 {
     public function __construct(
         protected GoogleCalendarOAuthService $google,
-        protected GmailWatchService $gmailWatch,
         protected MicrosoftOAuthService $microsoft,
         protected MicrosoftSubscriptionService $microsoftSubscription,
         protected ZoomOAuthService $zoom,
@@ -87,7 +85,6 @@ class OAuthConnectController extends Controller
         $required = [
             'https://www.googleapis.com/auth/calendar.events',
             'https://www.googleapis.com/auth/gmail.send',
-            'https://www.googleapis.com/auth/gmail.readonly',
         ];
         if (array_diff($required, $granted)) {
             Log::info('Google OAuth: required permissions missing', ['missing' => array_values(array_diff($required, $granted))]);
@@ -120,12 +117,6 @@ class OAuthConnectController extends Controller
                 'disconnected_at' => null,
             ]
         );
-
-        try {
-            $this->gmailWatch->registerWatch($token, $connection);
-        } catch (\RuntimeException $e) {
-            Log::warning('Gmail watch registration failed on connect', ['message' => $e->getMessage()]);
-        }
 
         // PRD Section 65 — "Emily connected Gmail"
         $connectedUser = \App\Models\User::on($connection)->find($stateData['user_id']);
