@@ -21,8 +21,11 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\EnsureCompanyIsNotSuspended::class,
             \App\Http\Middleware\EnsureCompanyIsNotReadOnly::class,
             \App\Http\Middleware\RestrictImpersonation::class,
-            \App\Http\Middleware\SecurityHeaders::class,
         ]);
+
+        // Security (audit N-01): global, not only on the API group, so error responses (401, 403, 404, 500)
+        // that are produced before the API group finishes also carry the security headers.
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
 
         // 'super-admin' — PRD Section 145, used on the Super Admin
         // route group (routes/api.php) via ->middleware('super-admin').

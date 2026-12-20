@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Account\ChangePasswordRequest;
 use App\Http\Requests\Account\UpdateProfileRequest;
+use App\Services\RefreshTokenService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
@@ -49,7 +50,7 @@ class AccountController extends Controller
      * here — a plain assignment would have stored the new password in
      * PLAIN TEXT.
      */
-    public function changePassword(ChangePasswordRequest $request)
+    public function changePassword(ChangePasswordRequest $request, RefreshTokenService $refreshTokens)
     {
         $user = $request->user();
         $data = $request->validated();
@@ -66,6 +67,10 @@ class AccountController extends Controller
         // own current session.
         $currentTokenId = $user->currentAccessToken()?->id;
         $user->tokens()->when($currentTokenId, fn ($q) => $q->where('id', '!=', $currentTokenId))->delete();
+
+        // Security (audit R-06): also end the 30-day refresh sessions of every other device, so a stolen
+        // refresh token stops working when the password is changed. This device's own session is kept.
+        $refreshTokens->revokeAllExcept($user->getConnectionName(), $user->id, $data['refresh_token'] ?? null);
 
         return response()->json(['message' => 'Password changed successfully.']);
     }

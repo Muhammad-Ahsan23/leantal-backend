@@ -155,6 +155,28 @@ class RefreshTokenService
         return $session !== null && $session->revoked_at !== null && ($session->revoked_reason ?? null) === self::REPLACED;
     }
 
+    /**
+     * Security (audit R-06) — ends every active refresh session of the user EXCEPT the one belonging to
+     * $keepRefreshToken (the device that is changing the password). With no token (or one that cannot be
+     * read) every session is ended. The sessions are revoked WITHOUT the "replaced" reason, so if someone
+     * presents one of these old refresh tokens again, the normal reuse detection fires and ends all sessions.
+     */
+    public function revokeAllExcept(string $connection, string $userId, ?string $keepRefreshToken): void
+    {
+        $query = DB::connection($connection)->table('sessions')
+            ->where('user_id', $userId)
+            ->whereNull('revoked_at');
+
+        if ($keepRefreshToken) {
+            [$region, $raw] = $this->parse($keepRefreshToken);
+            if ($region) {
+                $query->where('refresh_token_hash', '!=', hash('sha256', $raw));
+            }
+        }
+
+        $query->update(['revoked_at' => now()]);
+    }
+
     public function revokeAllForUser(string $connection, string $userId): void
     {
         DB::connection($connection)->table('sessions')

@@ -19,6 +19,9 @@ class ChangePasswordRequest extends FormRequest
             // automatically via the User model's password cast/mutator
             // (already wired for signup/accept-invite; unchanged here).
             'new_password' => ['required', 'string', 'min:10', 'confirmed'],
+            // Security (audit R-06): the refresh token of THIS device, so its session survives the password
+            // change while every other session is ended. Optional: without it all sessions are ended.
+            'refresh_token' => ['nullable', 'string', 'max:200'],
         ];
     }
 }
