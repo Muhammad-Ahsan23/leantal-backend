@@ -19,6 +19,8 @@ class TransferOwnershipRequest extends FormRequest
             // exactly (case-sensitive) — this is the confirmation step,
             // not a free-text field.
             'confirmation' => ['required', 'in:TRANSFER'],
+            // Security (audit R-01): the Owner's current password is also required.
+            'password' => ['required', 'string'],
         ];
     }
 
@@ -26,6 +28,7 @@ class TransferOwnershipRequest extends FormRequest
     {
         return [
             'confirmation.in' => 'You must type TRANSFER exactly to confirm.',
+            'password.required' => 'Enter your password to confirm.',
         ];
     }
 }

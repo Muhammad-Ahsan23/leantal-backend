@@ -10,7 +10,10 @@ use App\Models\Company;
 use App\Models\User;
 use App\Services\CompanyPurgeService;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 
 class CompanyController extends Controller
 {
@@ -100,6 +103,10 @@ class CompanyController extends Controller
             return response()->json(['message' => 'Only the current Owner can transfer ownership.'], 403);
         }
 
+        if ($blocked = $this->passwordNotConfirmed($request, $user)) {
+            return $blocked;
+        }
+
         $data = $request->validated();
 
         $newOwner = User::on($connection)->where('company_id', $user->company_id)->find($data['new_owner_id']);
@@ -151,6 +158,10 @@ class CompanyController extends Controller
             return response()->json(['message' => 'A company cannot be deleted while impersonating a user.'], 403);
         }
 
+        if ($blocked = $this->passwordNotConfirmed($request, $user)) {
+            return $blocked;
+        }
+
         $company = Company::on($connection)->find($user->company_id);
         if (!$company) {
             return response()->json(['message' => 'Company not found.'], 404);
@@ -167,5 +178,33 @@ class CompanyController extends Controller
         }
 
         return response()->json(['message' => 'Your company and all of its data have been permanently deleted.']);
+    }
+
+    /**
+     * Security (audit R-01) — company deletion and ownership transfer need the Owner's current
+     * password on top of the typed word. Returns a JSON error response when the password is
+     * missing, wrong or the user has guessed too often, and null when it is correct.
+     * Wrong guesses are limited to 5 per 15 minutes per user. 422 (not 401) is used for a wrong
+     * password, like change-password does, so the app never treats it as an expired login.
+     */
+    private function passwordNotConfirmed(Request $request, User $user): ?JsonResponse
+    {
+        $key = 'company-danger:'.$user->id;
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $minutes = (int) ceil(RateLimiter::availableIn($key) / 60);
+
+            return response()->json(['message' => "Too many incorrect password attempts. Try again in {$minutes} minute(s)."], 429);
+        }
+
+        if (!Hash::check((string) $request->input('password'), (string) $user->password_hash)) {
+            RateLimiter::hit($key, 900);
+
+            return response()->json(['message' => 'Your password is incorrect.'], 422);
+        }
+
+        RateLimiter::clear($key);
+
+        return null;
     }
 }
