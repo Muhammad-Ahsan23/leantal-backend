@@ -13,6 +13,33 @@ class PersonalAccessToken extends SanctumPersonalAccessToken
     protected $connection = 'routing_db';
 
     /**
+     * How often (in minutes) a token's `last_used_at` is allowed to be written.
+     * Sanctum writes it on EVERY authenticated request, which is a database
+     * UPDATE (plus a disk sync) per call; the dashboard alone makes ~10 calls.
+     * Nothing in the app reads `last_used_at` for logic, so it only has to be
+     * roughly right: updating it at most once per window is plenty.
+     */
+    private const LAST_USED_WRITE_EVERY_MINUTES = 5;
+
+    /**
+     * Skips Sanctum's per-request `last_used_at` write when the stored value is
+     * still fresh. Every other save (creating a token, changing abilities,
+     * revoking, ...) goes through untouched.
+     */
+    public function save(array $options = [])
+    {
+        if ($this->exists && count($this->getDirty()) === 1 && $this->isDirty('last_used_at')) {
+            $stored = $this->getOriginal('last_used_at');
+
+            if ($stored && $stored->gt(now()->subMinutes(self::LAST_USED_WRITE_EVERY_MINUTES))) {
+                return true;
+            }
+        }
+
+        return parent::save($options);
+    }
+
+    /**
      * Overrides Sanctum's default tokenable() relationship. By default,
      * Laravel's morphTo() instantiates the related model (User) using
      * WHATEVER connection is currently "default" for the app — which is
