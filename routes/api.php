@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\CandidateExportController;
 use App\Http\Controllers\Api\CandidateImportController;
 use App\Http\Controllers\Api\ActivityController;
 use App\Http\Controllers\Api\ApplicationController;
+use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\SuperAdmin\SuperAdminAuthController;
 use App\Http\Controllers\Api\SuperAdmin\SuperAdminDashboardController;
 use App\Http\Controllers\Api\SuperAdmin\SuperAdminCompanyController;
@@ -112,6 +113,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout']);
     Route::post('/logout-all', [LoginController::class, 'logoutAll']);
     Route::get('/my-permissions', [PermissionsController::class, 'index']);
+    Route::get('/dashboard/summary', [DashboardController::class, 'summary']);
     Route::get('/support/tawk-identity', [SupportController::class, 'tawkIdentity']);
 
     Route::get('/users', [UserController::class, 'index']);
