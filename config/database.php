@@ -18,7 +18,10 @@ return [
             'charset' => 'utf8',
             'prefix' => '',
             'schema' => 'public',
-            'sslmode' => 'prefer',
+            // 'prefer' = try TLS, fall back to plain. Set DB_SSLMODE=disable ONLY when the database runs on the
+            // same server (127.0.0.1): the traffic never leaves the machine, so TLS is just wasted CPU on every
+            // connection. If a database ever moves to another host, remove DB_SSLMODE (or set it to 'require').
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
 
         ],
 
@@ -32,7 +35,7 @@ return [
             'charset' => 'utf8',
             'prefix' => '',
             'schema' => 'public',
-            'sslmode' => 'prefer',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
         'pgsql_uk' => [
@@ -45,7 +48,7 @@ return [
             'charset' => 'utf8',
             'prefix' => '',
             'schema' => 'public',
-            'sslmode' => 'prefer',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
         // Local Phase 1 note: all four connections below can point at the
@@ -64,7 +67,7 @@ return [
             'charset' => 'utf8',
             'prefix' => '',
             'schema' => 'public',
-            'sslmode' => 'prefer',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
         'admin_db' => [
@@ -77,7 +80,7 @@ return [
             'charset' => 'utf8',
             'prefix' => '',
             'schema' => 'public',
-            'sslmode' => 'prefer',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
             'timezone' => 'UTC',
 
         ],
