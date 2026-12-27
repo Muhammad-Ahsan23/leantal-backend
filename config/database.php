@@ -2,6 +2,11 @@
 
 use Illuminate\Support\Str;
 
+// Persistent PDO connections: PHP-FPM keeps each database connection open between requests instead of paying
+// ~8 ms to open a new one (twice: token lookup + tenant) on every API call. OFF unless .env has DB_PERSISTENT=true,
+// so it can be switched on/off without a code deploy (then run `php artisan optimize` and reload php-fpm).
+$persistent = env('DB_PERSISTENT', false) ? [PDO::ATTR_PERSISTENT => true] : [];
+
 return [
 
     'default' => env('DB_CONNECTION', 'pgsql_us'),
@@ -18,10 +23,11 @@ return [
             'charset' => 'utf8',
             'prefix' => '',
             'schema' => 'public',
-            // 'prefer' = try TLS, fall back to plain. Set DB_SSLMODE=disable ONLY when the database runs on the
-            // same server (127.0.0.1): the traffic never leaves the machine, so TLS is just wasted CPU on every
-            // connection. If a database ever moves to another host, remove DB_SSLMODE (or set it to 'require').
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Distinct name = a distinct persistent connection per Laravel connection (they all use the same login today,
+            // and without this PHP would hand them ONE shared session). Also shows up in pg_stat_activity.
+            'application_name' => 'leantal-us',
+            'options' => $persistent,
 
         ],
 
@@ -36,6 +42,10 @@ return [
             'prefix' => '',
             'schema' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Distinct name = a distinct persistent connection per Laravel connection (they all use the same login today,
+            // and without this PHP would hand them ONE shared session). Also shows up in pg_stat_activity.
+            'application_name' => 'leantal-eu',
+            'options' => $persistent,
         ],
 
         'pgsql_uk' => [
@@ -49,6 +59,10 @@ return [
             'prefix' => '',
             'schema' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Distinct name = a distinct persistent connection per Laravel connection (they all use the same login today,
+            // and without this PHP would hand them ONE shared session). Also shows up in pg_stat_activity.
+            'application_name' => 'leantal-uk',
+            'options' => $persistent,
         ],
 
         // Local Phase 1 note: all four connections below can point at the
@@ -68,6 +82,10 @@ return [
             'prefix' => '',
             'schema' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Distinct name = a distinct persistent connection per Laravel connection (they all use the same login today,
+            // and without this PHP would hand them ONE shared session). Also shows up in pg_stat_activity.
+            'application_name' => 'leantal-routing',
+            'options' => $persistent,
         ],
 
         'admin_db' => [
