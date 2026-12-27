@@ -38,6 +38,8 @@ class ActivityController extends Controller
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
             'page' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            // Optional page size, only to ask for FEWER rows (the dashboard widget shows 5). Omitted = the usual 50.
+            'limit' => ['nullable', 'integer', 'min:1', 'max:'.self::PER_PAGE],
         ]);
 
         $user = $request->user();
@@ -79,20 +81,21 @@ class ActivityController extends Controller
         }
 
         $page = max(1, (int) $request->query('page', 1));
+        $perPage = (int) ($request->query('limit') ?: self::PER_PAGE);
 
         $rows = $query->orderByDesc('activity.created_at')
             ->orderByDesc('activity.id')
-            ->offset(($page - 1) * self::PER_PAGE)
-            ->limit(self::PER_PAGE + 1)
+            ->offset(($page - 1) * $perPage)
+            ->limit($perPage + 1)
             ->get([
                 'activity.id', 'activity.actor_id', 'activity.action', 'activity.object_type',
                 'activity.object_id', 'activity.metadata', 'activity.created_at',
                 'actor.name as actor_name',
             ]);
 
-        $hasMore = $rows->count() > self::PER_PAGE;
+        $hasMore = $rows->count() > $perPage;
 
-        $activity = $rows->take(self::PER_PAGE)->map(function ($row) {
+        $activity = $rows->take($perPage)->map(function ($row) {
             $row->metadata = is_string($row->metadata) ? (json_decode($row->metadata, true) ?: (object) []) : ($row->metadata ?? (object) []);
 
             return $row;
