@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Departments\CreateDepartmentRequest;
 use App\Http\Requests\Departments\UpdateDepartmentRequest;
 use App\Models\Department;
+use App\Support\CacheVersion;
 use App\Support\TextFormat;
 use Illuminate\Http\Request;
 
@@ -49,6 +50,8 @@ class DepartmentController extends Controller
             'company_id' => $user->company_id,
         ]);
 
+        $this->refreshCareersPage($user->company_id);
+
         return response()->json(['department' => $department], 201);
     }
 
@@ -72,6 +75,8 @@ class DepartmentController extends Controller
         }
 
         $department->update(['name' => $name]);
+
+        $this->refreshCareersPage($user->company_id);
 
         return response()->json(['department' => $department->fresh()]);
     }
@@ -106,6 +111,14 @@ class DepartmentController extends Controller
         // just stops appearing as a dropdown option for NEW jobs.
         $department->delete();
 
+        $this->refreshCareersPage($user->company_id);
+
         return response()->json(['message' => 'Department deleted.']);
+    }
+
+    /** The public careers page lists the company's departments, so a change here must show there at once. */
+    private function refreshCareersPage(string $companyId): void
+    {
+        CacheVersion::bump("company:{$companyId}:jobs");
     }
 }

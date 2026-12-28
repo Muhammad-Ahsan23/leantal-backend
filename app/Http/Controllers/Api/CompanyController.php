@@ -9,6 +9,7 @@ use App\Http\Requests\Company\UpdateCompanyRequest;
 use App\Models\Company;
 use App\Models\User;
 use App\Services\CompanyPurgeService;
+use App\Support\CacheVersion;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +70,13 @@ class CompanyController extends Controller
         }
 
         $company->update($data);
+
+        // The public careers page shows the company's name, website and description. Bumping the "jobs" cache version makes
+        // the server's 60-second copy of that page unreachable at once (and clears Cloudflare's copy), so an edit shows
+        // immediately instead of up to a minute later.
+        if ($company->wasChanged(['name', 'website', 'careers_description'])) {
+            CacheVersion::bump("company:{$company->id}:jobs");
+        }
 
         return response()->json(['company' => $this->payload($company->fresh())]);
     }

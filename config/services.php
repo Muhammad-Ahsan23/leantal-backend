@@ -79,6 +79,16 @@ return [
         'secret' => env('TURNSTILE_SECRET_KEY'),
     ],
 
+    // Cloudflare cache purge (CareersEdgeCache): when a job / department / company page changes, Laravel asks Cloudflare to
+    // drop its stored copy of that company's public careers list. Needs an API token that can ONLY purge cache for this
+    // zone (never a global key). Off until CLOUDFLARE_PURGE_ENABLED=true. careers_base_url = the host that serves /api/public/careers/*.
+    'cloudflare' => [
+        'purge_enabled' => env('CLOUDFLARE_PURGE_ENABLED', false),
+        'zone_id' => env('CLOUDFLARE_ZONE_ID'),
+        'purge_token' => env('CLOUDFLARE_PURGE_TOKEN'),
+        'careers_base_url' => env('CLOUDFLARE_CAREERS_BASE_URL', 'https://api.leantal.com'),
+    ],
+
     // Zoom (User-managed OAuth app from marketplace.zoom.us): every interviewer connects their OWN Zoom account;
     // the meeting is created on it. Scopes to enable on the app: meeting:write:meeting, meeting:update:meeting,
     // meeting:delete:meeting, user:read:user (or the classic meeting:write, user:read).

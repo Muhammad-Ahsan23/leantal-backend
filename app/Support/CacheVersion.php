@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Services\CareersEdgeCache;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -27,5 +28,12 @@ class CacheVersion
     public static function bump(string $scope): void
     {
         Cache::forever("cache_version:{$scope}", self::get($scope) + 1);
+
+        // A company's public careers list is built from its "jobs" scope, and Cloudflare keeps a copy of that list for a
+        // few minutes. Whenever the scope changes, ask Cloudflare to drop its copy so visitors see the change at once.
+        // (Does nothing until the Cloudflare purge settings exist in .env, and never throws.)
+        if (preg_match('/^company:([^:]+):jobs$/', $scope, $m)) {
+            CareersEdgeCache::purgeCompany($m[1]);
+        }
     }
 }
