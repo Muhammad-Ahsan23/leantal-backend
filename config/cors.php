@@ -39,8 +39,9 @@ return [
     // The frontend does not read any custom response header.
     'exposed_headers' => [],
 
-    // Browsers may cache a preflight answer for 10 minutes.
-    'max_age' => 600,
+    // Browsers may cache a preflight answer for 2 hours (7200 s is the longest Chrome honours; it saves one
+    // round trip to the server the first time each API address is called in that time).
+    'max_age' => 7200,
 
     // Tokens are sent in the Authorization header, never in cookies.
     'supports_credentials' => false,
