@@ -95,11 +95,15 @@ return [
     // the meeting is created on it. Scopes to enable on the app: meeting:write:meeting, meeting:update:meeting,
     // meeting:delete:meeting, user:read:user (or the classic meeting:write, user:read).
     'zoom' => [
+        // Master switch. OFF = nobody can connect Zoom or schedule a Zoom interview. Set ZOOM_ENABLED=true in .env to bring it back.
+        'enabled' => (bool) env('ZOOM_ENABLED', false),
         'client_id' => env('ZOOM_CLIENT_ID'),
         'client_secret' => env('ZOOM_CLIENT_SECRET'),
         'redirect_uri' => env('ZOOM_REDIRECT_URI'),
     ],
     'microsoft' => [
+        // Master switch. OFF = nobody can connect Outlook/Microsoft or schedule a Teams interview. Set MICROSOFT_ENABLED=true in .env to bring it back.
+        'enabled' => (bool) env('MICROSOFT_ENABLED', false),
         'client_id' => env('MICROSOFT_CLIENT_ID'),
         'client_secret' => env('MICROSOFT_CLIENT_SECRET'),
         'redirect_uri' => env('MICROSOFT_REDIRECT_URI'),

@@ -137,6 +137,11 @@ class OAuthConnectController extends Controller
      */
     public function connectMicrosoft(Request $request)
     {
+        // Disabled for now (MICROSOFT/ZOOM switch in config/services.php). The code below is kept so it can be switched back on.
+        if (!config('services.microsoft.enabled')) {
+            return response()->json(['message' => 'Microsoft integration is not available.'], 404);
+        }
+
         $user = $request->user();
         $state = Str::random(40);
 
@@ -150,6 +155,11 @@ class OAuthConnectController extends Controller
 
     public function microsoftCallback(Request $request)
     {
+        // Disabled for now (see config/services.php). The code below is kept so it can be switched back on.
+        if (!config('services.microsoft.enabled')) {
+            return redirect(config('services.frontend_url')."/settings?tab=integrations&connected=false&reason=unavailable");
+        }
+
         $frontendUrl = config('services.frontend_url');
         $code = $request->query('code');
         $state = $request->query('state');
@@ -222,6 +232,11 @@ class OAuthConnectController extends Controller
     /** Zoom connect — same state-token pattern as Google/Microsoft. */
     public function connectZoom(Request $request)
     {
+        // Disabled for now (MICROSOFT/ZOOM switch in config/services.php). The code below is kept so it can be switched back on.
+        if (!config('services.zoom.enabled')) {
+            return response()->json(['message' => 'Zoom integration is not available.'], 404);
+        }
+
         if (!$this->zoom->isConfigured()) {
             return response()->json(['message' => 'Zoom is not set up on this server yet.'], 503);
         }
@@ -239,6 +254,11 @@ class OAuthConnectController extends Controller
 
     public function zoomCallback(Request $request)
     {
+        // Disabled for now (see config/services.php). The code below is kept so it can be switched back on.
+        if (!config('services.zoom.enabled')) {
+            return redirect(config('services.frontend_url')."/settings?tab=integrations&connected=false&reason=unavailable");
+        }
+
         $frontendUrl = config('services.frontend_url');
         $code = $request->query('code');
         $state = $request->query('state');
